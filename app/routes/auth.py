@@ -4,12 +4,13 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from app.auth import AdminContext, require_admin
-from app.config import Settings, load_settings
+from app.config import Settings
 from app.db import get_db
 from app.security import find_admin_session, touch_admin_session, new_token, hash_token, RateLimiter
 from app.timeutil import utcnow, to_iso
 
 from app.templating import templates
+from app.pcinfo import client_ip
 
 router = APIRouter()
 
@@ -37,11 +38,11 @@ def login_form(request: Request):
 async def login_handler(
     request: Request,
     conn=Depends(get_db),
-    settings: Settings = Depends(load_settings),
     csrf_token: str = Form(""),
     username: str = Form(""),
     password: str = Form(""),
 ):
+    settings: Settings = request.app.state.settings
     cookie_token = request.cookies.get("login_csrf", "")
     if not csrf_token or not cookie_token or csrf_token != cookie_token:
         raise HTTPException(status_code=400, detail="Token CSRF inválido")
@@ -53,7 +54,7 @@ async def login_handler(
         raise HTTPException(status_code=400, detail="Usuario debe tener entre 3 y 40 caracteres")
     if len(password) < 10:
         raise HTTPException(status_code=400, detail="Contraseña debe tener al menos 10 caracteres")
-    ip = request.client.host if request.client else "0.0.0.0"
+    ip = client_ip(request, request.app.state.settings.trusted_proxies)
     limiter = request.app.state.login_limiter
     if not limiter.hit(f"{ip}:{username.lower()}", 5, 900):
         raise HTTPException(status_code=429, detail="Demasiados intentos")

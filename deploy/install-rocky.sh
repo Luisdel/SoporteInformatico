@@ -7,7 +7,7 @@
 # Variables opcionales:
 #   APP_DIR   ruta de instalación (por defecto /opt/incidencias)
 #   APP_USER  usuario del servicio (por defecto incidencias)
-#   DOMAIN    dominio para Nginx (por defecto _, solo HTTP)
+#   DOMAIN    dominio público obligatorio para habilitar HTTPS
 #
 # No sobrescribe .env ni data/ si ya existen. Revísalo antes de ejecutarlo.
 
@@ -15,13 +15,14 @@ set -euo pipefail
 
 APP_DIR="${APP_DIR:-/opt/incidencias}"
 APP_USER="${APP_USER:-incidencias}"
-DOMAIN="${DOMAIN:-_}"
+DOMAIN="${DOMAIN:-}"
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 
 [[ "${EUID}" -eq 0 ]] || die "Ejecuta el script con sudo."
+[[ -n "${DOMAIN}" && "${DOMAIN}" != "_" ]] || die "Define DOMAIN=tu-dominio.example antes de instalar."
 [[ -f "${REPO_DIR}/app/main.py" ]] || die "No encuentro app/main.py. Ejecuta el script desde el repositorio."
 command -v dnf >/dev/null 2>&1 || die "Este script es para sistemas con dnf (Rocky/RHEL)."
 
@@ -121,7 +122,8 @@ Crea el primer administrador:
       --display-name "Administrador" --role superadmin
 
 Acceso:
-  http://${DOMAIN/#_/TU-SERVIDOR}/
+  Configura HTTPS antes de exponer el servicio:
+  https://${DOMAIN}/
 
 Servicio:
   systemctl status incidencias

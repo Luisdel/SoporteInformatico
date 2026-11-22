@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import RedirectResponse, HTMLResponse, JSONResponse
-from app.config import Settings, load_settings
+from app.config import Settings
 from app.db import get_db
-from app.pcinfo import ClientInfo
+from app.pcinfo import ClientInfo, client_ip
 from app.uploads import UploadError, save_many
 from app.requesters import ensure_requester
 from app.ticket_actions import (
@@ -33,7 +33,8 @@ def _client(request: Request, settings: Settings):
 
 
 def _ip(request: Request) -> str:
-    return request.client.host if request.client else "0.0.0.0"
+    settings = request.app.state.settings
+    return client_ip(request, settings.trusted_proxies)
 
 
 def _save_files(files, settings: Settings):
@@ -48,7 +49,8 @@ def _save_files(files, settings: Settings):
 
 
 @router.get("/")
-def public_form(request: Request, conn=Depends(get_db), settings: Settings = Depends(load_settings)):
+def public_form(request: Request, conn=Depends(get_db)):
+    settings: Settings = request.app.state.settings
     requester, token = ensure_requester(request, conn, ip=_ip(request), user_agent=request.headers.get("user-agent", ""))
     depts = conn.execute("select * from departments where active=1 order by sort_order").fetchall()
     cats = conn.execute("select * from categories where active=1 order by sort_order").fetchall()
@@ -61,11 +63,12 @@ def public_form(request: Request, conn=Depends(get_db), settings: Settings = Dep
 
 @router.post("/incidencias")
 def create_incidencia(
-    request: Request, conn=Depends(get_db), settings: Settings = Depends(load_settings),
+    request: Request, conn=Depends(get_db),
     name: str = Form(""), department_id: str = Form(""), category_id: str = Form(""),
     priority: str = Form("normal"), subject: str = Form(""), description: str = Form(""),
     device_name: str = Form(""), files: list[UploadFile] = File(default=[])
 ):
+    settings: Settings = request.app.state.settings
     requester, token = ensure_requester(request, conn, ip=_ip(request), user_agent=request.headers.get("user-agent", ""))
     dept_id = int(department_id or 0)
     cat_id = int(category_id or 0)
@@ -127,10 +130,10 @@ def responder_own(
     request: Request,
     ticket_id: int,
     conn=Depends(get_db),
-    settings: Settings = Depends(load_settings),
     body: str = Form(""),
     files: list[UploadFile] = File(default=[]),
 ):
+    settings: Settings = request.app.state.settings
     requester, token = ensure_requester(request, conn, ip=_ip(request), user_agent=request.headers.get("user-agent", ""))
     t = get_ticket(conn, ticket_id)
     if t is None or t["requester_id"] != requester["id"]:

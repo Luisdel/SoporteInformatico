@@ -16,8 +16,8 @@ def _conn():
 
 
 def cmd_create_admin(args) -> None:
-    password = args.password or getpass.getpass("Contraseña: ")
-    confirmation = args.password or getpass.getpass("Repite la contraseña: ")
+    password = getpass.getpass("Contraseña: ")
+    confirmation = getpass.getpass("Repite la contraseña: ")
     if password != confirmation:
         print("Las contraseñas no coinciden", file=sys.stderr)
         raise SystemExit(1)
@@ -49,7 +49,7 @@ def cmd_list_admins(_args) -> None:
 
 
 def cmd_reset_password(args) -> None:
-    password = args.password or getpass.getpass("Nueva contraseña: ")
+    password = getpass.getpass("Nueva contraseña: ")
     conn = _conn()
     try:
         row = conn.execute(
@@ -75,7 +75,6 @@ def main(argv=None) -> int:
     create.add_argument("username")
     create.add_argument("--display-name", default="")
     create.add_argument("--role", choices=["admin", "superadmin"], default="superadmin")
-    create.add_argument("--password", default="")
     create.set_defaults(func=cmd_create_admin)
 
     listing = sub.add_parser("list-admins", help="Lista administradores")
@@ -83,7 +82,6 @@ def main(argv=None) -> int:
 
     reset = sub.add_parser("reset-password", help="Cambia la contraseña de un admin")
     reset.add_argument("username")
-    reset.add_argument("--password", default="")
     reset.set_defaults(func=cmd_reset_password)
 
     args = parser.parse_args(argv)

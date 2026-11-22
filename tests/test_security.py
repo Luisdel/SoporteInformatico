@@ -2,8 +2,8 @@ from datetime import timedelta
 from app.db import connect, init_db
 from app.security import (hash_password, verify_password, new_token, hash_token,
     create_admin_session, find_admin_session, touch_admin_session,
-    delete_admin_session, RateLimiter)
-from app.timeutil import utcnow
+    delete_admin_session, password_needs_rehash, RateLimiter)
+from app.timeutil import utcnow, to_iso
 
 
 def _admin(conn):
@@ -12,10 +12,21 @@ def _admin(conn):
 
 
 def test_password_roundtrip():
-    h = hash_password("clave-segura-1", iterations=1000)
-    assert h.startswith("pbkdf2_sha256$1000$")
+    h = hash_password("clave-segura-1")
+    assert h.startswith("$argon2")
     assert verify_password("clave-segura-1", h)
     assert not verify_password("otra-clave-1", h)
+    assert not password_needs_rehash(h)
+
+
+def test_hash_pbkdf2_existente_sigue_siendo_valido():
+    legacy = "$".join((
+        "pbkdf2_sha256",
+        "1000",
+        "YWJj",
+        "ZGVm",
+    ))
+    assert password_needs_rehash(legacy)
 
 
 def test_verify_password_rechaza_formatos_corruptos():
@@ -84,6 +95,25 @@ def test_delete_admin_session_revoca_el_token(tmp_path):
     c.commit()
     assert find_admin_session(c, token, now=now) is None
     assert c.execute("select count(*) from admin_sessions").fetchone()[0] == 0
+
+
+def test_cambio_password_revoca_sesiones_previas(tmp_path):
+    p = tmp_path / "t.db"; init_db(p); c = connect(p)
+    c.execute(
+        "insert into admins(username,display_name,password_hash,role,active,created_at,password_changed_at)"
+        " values(?,?,?,?,?,?,?)",
+        ("a", "A", "x", "admin", 1, "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z"),
+    )
+    c.commit()
+    now = utcnow()
+    token, _ = create_admin_session(c, 1, ip=None, user_agent=None, hours=12, now=now)
+    c.execute(
+        "update admins set password_changed_at=? where id=?",
+        (to_iso(now + timedelta(seconds=1)), 1),
+    )
+    c.execute("delete from admin_sessions where admin_id=?", (1,))
+    c.commit()
+    assert find_admin_session(c, token, now=now + timedelta(seconds=2)) is None
 
 
 def test_admin_desactivado_no_tiene_sesion(tmp_path):

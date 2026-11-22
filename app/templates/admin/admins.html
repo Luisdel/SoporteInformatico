@@ -90,7 +90,7 @@
         <p>Elimina todas las incidencias, mensajes, adjuntos, solicitantes y el resto de administradores.
            Tu cuenta de superadministrador y esta sesión se conservan. Esta acción no se puede deshacer.</p>
         <form method="post" action="/admin/administradores/borrar-todo" class="inline-form"
-              onsubmit="return confirm('¿Seguro que quieres borrar TODA la base de datos? Esta acción no se puede deshacer.');">
+              data-confirm="¿Seguro que quieres borrar TODA la base de datos? Esta acción no se puede deshacer.">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <input type="text" name="confirm" placeholder="Escribe BORRAR" required autocomplete="off">
             <button type="submit" class="btn btn-danger">Borrar toda la base de datos</button>

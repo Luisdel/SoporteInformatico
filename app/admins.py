@@ -4,7 +4,11 @@ from datetime import datetime
 from typing import Optional
 
 from app.db import get_db
-from app.security import hash_password, verify_password
+from app.security import (
+    hash_password,
+    password_needs_rehash,
+    verify_password,
+)
 from app.timeutil import utcnow, to_iso
 
 
@@ -67,15 +71,21 @@ def create_admin(
 def authenticate(conn, username: str, password: str) -> bool:
     row = conn.execute(
         """
-        select password_hash from admins
+        select id, password_hash from admins
         where lower(username) = lower(?) and active = 1
         """,
         (username,),
     ).fetchone()
     if row is None:
         return False
-    if not verify_password(password, row[0]):
+    if not verify_password(password, row[1]):
         return False
+    if password_needs_rehash(row[1]):
+        conn.execute(
+            "update admins set password_hash=?, password_changed_at=? where id=?",
+            (hash_password(password), to_iso(utcnow()), row[0]),
+        )
+        conn.execute("delete from admin_sessions where admin_id=?", (row[0],))
     conn.execute(
         "update admins set last_login_at = ? where lower(username) = lower(?)",
         (to_iso(utcnow()), username),
@@ -110,6 +120,8 @@ def set_active(conn, admin_id: int, active: int, actor_id: int) -> None:
     conn.execute(
         "update admins set active = ? where id = ?", (int(active), admin_id)
     )
+    if active == 0:
+        conn.execute("delete from admin_sessions where admin_id=?", (admin_id,))
     conn.commit()
 
 
@@ -129,9 +141,14 @@ def reset_password(conn, admin_id: int, password: str, iterations: int = 600_000
     if len(password.strip()) < 10:
         raise ValueError("la contraseña debe tener al menos 10 caracteres")
     conn.execute(
-        "update admins set password_hash = ? where id = ?",
-        (hash_password(password.strip(), iterations=iterations), admin_id),
+        "update admins set password_hash=?, password_changed_at=? where id=?",
+        (
+            hash_password(password.strip(), iterations=iterations),
+            to_iso(utcnow()),
+            admin_id,
+        ),
     )
+    conn.execute("delete from admin_sessions where admin_id=?", (admin_id,))
     conn.commit()
 
 
@@ -144,9 +161,14 @@ def change_own_password(conn, admin_id: int, old_password: str, new_password: st
     if len(new_password.strip()) < 10:
         raise ValueError("la nueva contraseña debe tener al menos 10 caracteres")
     conn.execute(
-        "update admins set password_hash = ? where id = ?",
-        (hash_password(new_password.strip(), iterations=iterations), admin_id),
+        "update admins set password_hash=?, password_changed_at=? where id=?",
+        (
+            hash_password(new_password.strip(), iterations=iterations),
+            to_iso(utcnow()),
+            admin_id,
+        ),
     )
+    conn.execute("delete from admin_sessions where admin_id=?", (admin_id,))
     conn.commit()
 
 

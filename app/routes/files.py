@@ -51,5 +51,11 @@ def download(attachment_id: int, request: Request, conn=Depends(get_db)):
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Adjunto no encontrado")
     return FileResponse(
-        path, filename=row["original_name"], media_type=row["mime"]
+        path,
+        filename=row["original_name"],
+        media_type=row["mime"],
+        headers={
+            "Content-Disposition": f'attachment; filename="{Path(row["original_name"]).name}"',
+            "X-Content-Type-Options": "nosniff",
+        },
     )

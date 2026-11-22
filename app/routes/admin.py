@@ -481,6 +481,7 @@ def admin_password(
         "update admins set password_hash=?, password_changed_at=? where id=?",
         (hash_password(new_password), to_iso(utcnow()), admin.id),
     )
+    conn.execute("delete from admin_sessions where admin_id=?", (admin.id,))
     conn.commit()
     return RedirectResponse(url="/admin", status_code=303)
 

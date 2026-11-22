@@ -9,19 +9,37 @@ import time
 from collections import deque
 from datetime import datetime, timedelta
 from typing import Callable
+from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
 
 from app.timeutil import utcnow, to_iso
 
 HASH_ALGORITHM = "pbkdf2_sha256"
+ARGON2_PREFIX = "$argon2"
 SALT_BYTES = 16
 MIN_ITERATIONS = 1
 MAX_ITERATIONS = 2_000_000
 SESSION_DAYS = 7
 PURGE_MIN_KEYS = 1024
 PURGE_INTERVAL_SECONDS = 60.0
+PASSWORD_HASHER = PasswordHasher(
+    time_cost=3,
+    memory_cost=65_536,
+    parallelism=4,
+    hash_len=32,
+    salt_len=16,
+)
 
 
 def hash_password(password: str, iterations: int = 600_000) -> str:
+    if iterations == 600_000:
+        return PasswordHasher(
+            time_cost=3,
+            memory_cost=65_536,
+            parallelism=4,
+            hash_len=32,
+            salt_len=16,
+        ).hash(password)
     salt = os.urandom(SALT_BYTES)
     digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
     return "$".join(
@@ -35,6 +53,11 @@ def hash_password(password: str, iterations: int = 600_000) -> str:
 
 
 def verify_password(password: str, encoded: str) -> bool:
+    if encoded.startswith(ARGON2_PREFIX):
+        try:
+            return PASSWORD_HASHER.verify(encoded, password)
+        except (VerifyMismatchError, ValueError):
+            return False
     try:
         algorithm, iterations_text, salt_text, hash_text = encoded.split("$")
         if algorithm != HASH_ALGORITHM:
@@ -48,6 +71,15 @@ def verify_password(password: str, encoded: str) -> bool:
         return False
     digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
     return hmac.compare_digest(digest, expected)
+
+
+def password_needs_rehash(encoded: str) -> bool:
+    if not encoded.startswith(ARGON2_PREFIX):
+        return True
+    try:
+        return PASSWORD_HASHER.check_needs_rehash(encoded)
+    except (TypeError, ValueError):
+        return True
 
 
 def new_token(nbytes: int = 32) -> str:

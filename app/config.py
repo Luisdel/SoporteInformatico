@@ -65,7 +65,7 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
         tls_key=_as_path(get("TLS_KEY", "")),
         session_hours=_as_int(get("SESSION_HOURS", "12"), 12),
         max_upload_mb=_as_int(get("MAX_UPLOAD_MB", "5"), 5),
-        secure_cookies=_as_bool(get("SECURE_COOKIES", "0")),
+        secure_cookies=_as_bool(get("SECURE_COOKIES", "1")),
         pbkdf2_iterations=_as_int(get("PBKDF2_ITERATIONS", "600000"), 600_000),
         resolve_hostnames=_as_bool(get("RESOLVE_HOSTNAMES", "1")),
     )

@@ -55,6 +55,8 @@ python3 -m venv .venv          # usa tu Python 3.11+ (en Rocky, python3.12)
 source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
+# Solo para desarrollo por HTTP; usa 1 detrás de HTTPS
+sed -i 's/^SECURE_COOKIES=.*/SECURE_COOKIES=1/' .env
 python -m app.manage create-admin admin --display-name "Administrador" --role superadmin
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
@@ -129,7 +131,7 @@ TIMEZONE=Europe/Madrid
 TRUSTED_PROXIES=127.0.0.1/32
 SESSION_HOURS=12
 MAX_UPLOAD_MB=5
-SECURE_COOKIES=0
+SECURE_COOKIES=1
 RESOLVE_HOSTNAMES=1
 ```
 
@@ -228,7 +230,7 @@ Todas las variables se leen de `.env` (o del entorno del proceso):
 | `TLS_CERT` / `TLS_KEY` | vacío | TLS directo opcional en Uvicorn |
 | `SESSION_HOURS` | `12` | Horas de inactividad de la sesión admin |
 | `MAX_UPLOAD_MB` | `5` | Tamaño máximo por adjunto |
-| `SECURE_COOKIES` | `0` | `1` obliga a cookies solo por HTTPS |
+| `SECURE_COOKIES` | `1` | `1` obliga a cookies solo por HTTPS |
 | `PBKDF2_ITERATIONS` | `600000` | Iteraciones del hash de contraseñas |
 | `RESOLVE_HOSTNAMES` | `1` | Resolución inversa de IP a hostname |
 
@@ -364,10 +366,8 @@ tests/                suite pytest
 
 ## Licencia
 
-Este repositorio no incluye todavía una licencia de distribución. Antes de
-publicarlo, añade la licencia que corresponda (por ejemplo MIT o Apache-2.0).
-Mientras no exista, no se otorgan derechos de uso, modificación o distribución
-fuera de lo permitido por las reglas del repositorio.
+Este proyecto se distribuye bajo la licencia MIT. Consulta el archivo
+`LICENSE` para el texto completo.
 
 ## Contribución
 

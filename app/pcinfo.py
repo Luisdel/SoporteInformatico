@@ -31,7 +31,11 @@ def client_ip(request, trusted_proxies) -> str:
             trusted.append(ipaddress.ip_network(str(net)))
         except Exception:
             continue
-    if not trusted:
+    try:
+        peer_address = ipaddress.ip_address(peer)
+    except ValueError:
+        return peer
+    if not any(peer_address in net for net in trusted):
         return peer
     xff_values = headers.get("x-forwarded-for", [])
     for h in xff_values:

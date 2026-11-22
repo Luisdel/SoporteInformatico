@@ -1,7 +1,9 @@
 from __future__ import annotations
-import hashlib, os, secrets
+import os
+import secrets
 from pathlib import Path
 from dataclasses import dataclass
+from PIL import Image
 
 class UploadError(ValueError): pass
 
@@ -22,27 +24,33 @@ SIGNATURES = {
 def save_upload(file, dest: Path, *, max_bytes: int) -> SavedFile:
     dest.mkdir(parents=True, exist_ok=True)
     token = secrets.token_urlsafe(16)
-    ext = {".png":"png",".jpg":"jpg",".jpeg":"jpg",".webp":"webp",".pdf":"pdf"}.get(Path(file.filename).suffix.lower(), "bin")
+    ext = Path(file.filename).suffix.lower()
+    allowed_ext = {
+        ".png": ("image/png", "png"),
+        ".jpg": ("image/jpeg", "jpg"),
+        ".jpeg": ("image/jpeg", "jpg"),
+        ".webp": ("image/webp", "webp"),
+        ".pdf": ("application/pdf", "pdf"),
+    }
+    if ext not in allowed_ext:
+        raise UploadError("tipo de archivo no permitido")
+    expected_mime, output_ext = allowed_ext[ext]
     part = dest / (token + ".part")
     sig = file.file.read(16) if hasattr(file.file, "read") else b""
     file.file.seek(0)
     # basic validation
-    found = False
     if sig.startswith(b"\x89PNG"):
-        mime = "image/png"; found = True
+        mime = "image/png"
     elif sig.startswith(b"\xff\xd8\xff"):
-        mime = "image/jpeg"; found = True
+        mime = "image/jpeg"
     elif sig[:4] == b"RIFF" and b"WEBP" in sig[:12]:
-        mime = "image/webp"; found = True
+        mime = "image/webp"
     elif sig.startswith(b"%PDF-"):
-        mime = "application/pdf"; found = True
+        mime = "application/pdf"
     else:
-        # try by extension if sig unknown
-        ext_map = {".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp",".pdf":"application/pdf"}
-        mime = ext_map.get(Path(file.filename).suffix.lower(), "application/octet-stream")
-        if mime == "application/octet-stream":
-            raise UploadError("firma no coincide")
-        found = True
+        raise UploadError("firma de archivo no coincide")
+    if mime != expected_mime:
+        raise UploadError("la extensión no coincide con el contenido")
     total = 0
     with open(part, "wb") as out:
         while True:
@@ -55,7 +63,26 @@ def save_upload(file, dest: Path, *, max_bytes: int) -> SavedFile:
                 part.unlink(missing_ok=True)
                 raise UploadError("tamaño excedido")
             out.write(chunk)
-    stored = token + "." + ext
+    if mime != "application/pdf":
+        try:
+            with Image.open(part) as image:
+                image.verify()
+        except Exception as exc:
+            part.unlink(missing_ok=True)
+            raise UploadError("contenido de imagen no válido") from exc
+    else:
+        with open(part, "rb") as uploaded:
+            uploaded.seek(0, os.SEEK_END)
+            if uploaded.tell() < 8:
+                uploaded.close()
+                part.unlink(missing_ok=True)
+                raise UploadError("contenido PDF no válido")
+            uploaded.seek(-1024, os.SEEK_END)
+            tail = uploaded.read()
+        if b"%%EOF" not in tail:
+            part.unlink(missing_ok=True)
+            raise UploadError("contenido PDF no válido")
+    stored = token + "." + output_ext
     part.rename(dest / stored)
     return SavedFile(original_name=file.filename, stored_name=stored, mime=mime, size=total)
 
